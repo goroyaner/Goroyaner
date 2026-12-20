@@ -39,8 +39,33 @@ jobs:
           key: goro-central-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             goro-central-v1-
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Radar-Bibliotheken installieren
+        run: python -m pip install --disable-pip-version-check numpy==2.2.6 h5py==3.13.0 pyproj==3.7.1 Pillow==11.3.0
       - name: Daten zentral abrufen
-        run: python3 scripts/collect.py
+        run: python scripts/collect.py
+      - name: Radar-Datenstand kontrollieren
+        run: |
+          python - <<'PYCODE'
+          import json
+          from pathlib import Path
+          for path, key, label in [
+              ("generated/radar-v2/index.json", "frames", "DWD-Radaraufnahmen"),
+              ("generated/basemaps/index.json", "layers", "BKG-Kartenansichten")
+          ]:
+              if Path(path).exists():
+                  values = json.loads(Path(path).read_text()).get(key, [])
+                  print(f"{label}: {len(values)}")
+                  if values and key == "frames":
+                      print("Neueste Messung:", values[-1].get("time"))
+              else:
+                  print(f"::warning::{label} noch nicht verfügbar – Website zeigt fehlende Daten an.")
+          PYCODE
+      - name: Alte Radar-Bilder entfernen
+        run: rm -rf generated/radar
       - name: Datenstand für nächsten Lauf sichern
         continue-on-error: true
         uses: actions/cache/save@v4
@@ -50,7 +75,7 @@ jobs:
       - name: Nur öffentliche Website-Dateien verpacken
         run: |
           mkdir -p _site/data/generated
-          cp index.html style.css app.js radar-geometry.js datenschutz.html impressum.html _site/
+          cp index.html style.css app.js radar-geometry.js datenschutz.html impressum.html welt.html os.html spiele.html zentrale.html zeitkapsel.html labs.html konto.html cloud-config.js cloud.js konto.js welten.js welten.css _site/
           cp -r assets _site/
           cp data/places.json _site/data/
           # Keine Skripte, Konfiguration, Logs oder Zugangsdaten veröffentlichen.
